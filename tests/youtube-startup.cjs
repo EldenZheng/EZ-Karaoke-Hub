@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const elements=new Map(),calls=[];
+function element(id){if(!elements.has(id))elements.set(id,{style:{},hidden:false,readyState:1,currentTime:0,pause(){},load(){},play(){calls.push('local-play');return Promise.resolve();},removeAttribute(){},addEventListener(){}});return elements.get(id);}
+let events,playing=false,cued=false;
+const sandbox={console,URL,AbortController,setTimeout,clearTimeout,setInterval(){},fetch:()=>new Promise(()=>{}),sessionStorage:{getItem:()=> 'test'},location:{search:'',origin:'http://localhost',reload(){}},t:x=>x,document:{getElementById:element,createElement:()=>({}),head:{append(){}},activeElement:null},YT:{Player:function(id,opts){events=opts.events;this.getIframe=()=>element('iframe');this.getCurrentTime=()=>0;this.pauseVideo=()=>{playing=false;};this.stopVideo=()=>{playing=false;cued=false;};this.seekTo=()=>{};this.setVolume=v=>calls.push(['volume',v]);this.loadModule=this.unloadModule=()=>{};this.cueVideoById=()=>{cued=false;calls.push('cue');};this.loadVideoById=r=>{playing=true;calls.push(['load',r]);};this.playVideo=()=>{calls.push('play');if(cued)playing=true;};}}};
+sandbox.window=sandbox;sandbox.addEventListener=()=>{};vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync('web/screen.js','utf8'),sandbox);
+const run=s=>vm.runInContext(s,sandbox);
+run("state={active:true,current:{id:'one',kind:'youtube',source:'M7lc1UVf-VE'},transport:{playing:true,volume:65,position:12,seek_serial:0,reload_serial:0,captions:false}};apply();window.onYouTubeIframeAPIReady();");events.onReady();
+assert(playing,'A new YouTube song must start without a pause/resume');assert.equal(calls.filter(x=>x==='cue').length,0);
+assert.equal(calls.find(x=>Array.isArray(x)&&x[0]==='load')[1].startSeconds,12);
+run('apply();apply();');assert.equal(calls.filter(x=>Array.isArray(x)&&x[0]==='load').length,1,'Polling must not reload the song');
+run("state.current={id:'two',kind:'youtube',source:'another'};state.transport.playing=false;apply();");assert(!playing);
+run('state.transport.playing=true;apply();');assert(!playing,'Model ignores play sent before cue finishes');
+cued=true;events.onStateChange({data:5});assert(playing,'Cue completion must honor a resume requested while loading');
+run("state.current={id:'three',kind:'local',source:'local.mp4'};apply();");assert(!playing,'Switching to local stops YouTube');assert(calls.includes('local-play'));
+const localPlays=calls.filter(x=>x==='local-play').length;events.onReady();assert.equal(calls.filter(x=>x==='local-play').length,localPlays,'Late YouTube readiness must not restart a local song');
+run("state.current={id:'four',kind:'youtube',source:'another'};apply();");assert(playing,'Local to YouTube starts automatically');
+events.onAutoplayBlocked();assert(run('playbackError').includes('blocked'));events.onStateChange({data:1});assert.equal(run('playbackError'),'');
+console.log('PASS: YouTube startup, resume during cue, polling stability, local/YouTube transitions, late readiness and recovered error clearing (simulated IFrame API).');

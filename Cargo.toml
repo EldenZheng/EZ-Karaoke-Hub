@@ -1,0 +1,21 @@
+[package]
+name = "ez-karaoke-hub"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tiny_http = "0.12"
+serde_json = "1"
+rand = "0.9"
+url = "2"
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.37"
+wry = { version = "0.57", default-features = false, features = ["os-webview"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

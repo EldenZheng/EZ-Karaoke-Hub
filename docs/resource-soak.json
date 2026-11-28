@@ -1,0 +1,59 @@
+{
+  "durationSeconds": 120,
+  "rooms": 8,
+  "librarySongs": 120,
+  "rounds": 458,
+  "samples": [
+    {
+      "rounds": 15,
+      "hostPrivateMiB": 4.46,
+      "hostHandles": 216,
+      "hostThreads": 25,
+      "childHeapMiB": 1.82,
+      "hostUiHeapMiB": 2.26,
+      "nodes": 1943,
+      "listeners": 283
+    },
+    {
+      "rounds": 127,
+      "hostPrivateMiB": 5.43,
+      "hostHandles": 216,
+      "hostThreads": 22,
+      "childHeapMiB": 1.91,
+      "hostUiHeapMiB": 2.42,
+      "nodes": 1959,
+      "listeners": 283
+    },
+    {
+      "rounds": 237,
+      "hostPrivateMiB": 6.07,
+      "hostHandles": 216,
+      "hostThreads": 22,
+      "childHeapMiB": 1.93,
+      "hostUiHeapMiB": 2.35,
+      "nodes": 1959,
+      "listeners": 283
+    },
+    {
+      "rounds": 347,
+      "hostPrivateMiB": 6.07,
+      "hostHandles": 216,
+      "hostThreads": 22,
+      "childHeapMiB": 1.94,
+      "hostUiHeapMiB": 2.38,
+      "nodes": 1959,
+      "listeners": 283
+    },
+    {
+      "rounds": 458,
+      "hostPrivateMiB": 5.93,
+      "hostHandles": 216,
+      "hostThreads": 22,
+      "childHeapMiB": 1.98,
+      "hostUiHeapMiB": 2.38,
+      "nodes": 1959,
+      "listeners": 283
+    }
+  ],
+  "scope": "Headless Edge host/child UI and Rust host; excludes native WebView2 media decoding, live YouTube and overnight behavior."
+}

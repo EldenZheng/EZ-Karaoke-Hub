@@ -1,0 +1,6 @@
+/target/
+/dist/
+/.tools/
+/music/*
+!/music/.gitkeep
+/*.log

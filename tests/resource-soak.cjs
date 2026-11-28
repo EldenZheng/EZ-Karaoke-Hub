@@ -1,0 +1,22 @@
+// Short repeat-use check; not a substitute for an overnight venue soak.
+const {chromium}=require('../.tools/ui-check/node_modules/playwright');
+const {spawn,execFileSync}=require('node:child_process'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+(async()=>{
+const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ez-soak-')),base='http://127.0.0.1:18096';let host,browser;
+const call=async(p,data)=>{const r=await fetch(base+p,{method:data?'POST':'GET',headers:{'Content-Type':'application/json','X-Hub-Request':'1'},body:data?JSON.stringify(data):undefined});assert.equal(r.status,200);return r.json();};
+try{
+for(let i=0;i<120;i++)await fs.writeFile(path.join(dir,'Song '+i+'.mp4'),'fixture');
+host=spawn(path.resolve(process.env.EZ_TEST_HOST||'target/release/ez-karaoke-hub.exe'),['--headless','--music',dir,'--port','18096'],{env:{...process.env,LOCALAPPDATA:dir},stdio:'ignore'});
+for(let i=0;i<80;i++){try{await call('/api/rooms');break;}catch{}await new Promise(r=>setTimeout(r,100));}
+for(let i=1;i<=8;i++)await call('/api/rooms',{action:'create',name:'Soak '+i});const rooms=(await call('/api/rooms')).rooms;for(const r of rooms)await call('/api/rooms',{action:'activate',id:r.id,minutes:10});
+browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});const page=await browser.newPage();await page.goto(base+'/?room='+rooms[0].id);await page.waitForFunction(()=>document.querySelector('#room').textContent.includes('Soak'));
+const manager=await browser.newPage();await manager.goto(base+'/host');await manager.waitForSelector('.room-card');const cdp=await page.context().newCDPSession(page),hostCdp=await manager.context().newCDPSession(manager);
+const samples=[];let rounds=0;
+async function sample(){await page.evaluate(()=>{chooseView('local');window.touchKeyboard.hide();});await cdp.send('HeapProfiler.collectGarbage');await hostCdp.send('HeapProfiler.collectGarbage');const mem=JSON.parse(execFileSync('powershell',['-NoProfile','-Command',`Get-Process -Id ${host.pid} | Select-Object PrivateMemorySize64,HandleCount,@{Name='Threads';Expression={$_.Threads.Count}} | ConvertTo-Json -Compress`],{encoding:'utf8',windowsHide:true}));const dom=await cdp.send('Memory.getDOMCounters');samples.push({rounds,hostPrivateMiB:+(mem.PrivateMemorySize64/1048576).toFixed(2),hostHandles:mem.HandleCount,hostThreads:mem.Threads,childHeapMiB:+((await cdp.send('Runtime.getHeapUsage')).usedSize/1048576).toFixed(2),hostUiHeapMiB:+((await hostCdp.send('Runtime.getHeapUsage')).usedSize/1048576).toFixed(2),nodes:dom.nodes,listeners:dom.jsEventListeners});console.log(JSON.stringify(samples.at(-1)));}
+async function cycle(){await Promise.all(rooms.map(r=>call('/api/state?room='+r.id)));await page.evaluate(()=>{chooseView('youtube');chooseView('local');document.getElementById('query').value='Song';renderLocal();document.getElementById('keyboard-toggle').click();window.touchKeyboard.hide();document.querySelector('[data-language]').click();chooseView('local');});rounds++;}
+for(let i=0;i<15;i++)await cycle();await sample();
+const start=Date.now();let next=30000;while(Date.now()-start<120000){await cycle();await new Promise(r=>setTimeout(r,250));if(Date.now()-start>=next){await sample();next+=30000;}}
+if(samples.at(-1).rounds!==rounds)await sample();const first=samples[0],last=samples.at(-1);assert(last.nodes<=first.nodes+30,'DOM growth');assert(last.listeners<=first.listeners+20,'Event listener growth');assert(last.childHeapMiB<first.childHeapMiB+5,'Child JS heap growth');assert(last.hostPrivateMiB<first.hostPrivateMiB+25,'Host private memory growth');assert(last.hostThreads<=first.hostThreads+8,'Host thread growth');
+await fs.writeFile('docs/resource-soak.json',JSON.stringify({durationSeconds:120,rooms:8,librarySongs:120,rounds,samples,scope:'Headless Edge host/child UI and Rust host; excludes native WebView2 media decoding, live YouTube and overnight behavior.'},null,2));console.log('PASS: two-minute repeat-use check stayed within bounded memory, DOM, listener and thread thresholds.');
+}finally{await browser?.close();if(host&&host.exitCode===null){host.kill();await new Promise(r=>host.once('exit',r));}assert(dir.startsWith(path.join(os.tmpdir(),'ez-soak-')));await fs.rm(dir,{recursive:true,force:true});}
+})().catch(e=>{console.error(e);process.exitCode=1;});
